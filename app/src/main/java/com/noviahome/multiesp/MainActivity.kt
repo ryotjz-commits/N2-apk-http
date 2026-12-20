@@ -90,9 +90,6 @@ import java.util.Date
 import java.util.UUID
 
 const val BLYNK = "BLYNK"
-const val MQTT_BROKER = "MQTT_BROKER"
-const val BLYNK_MQTT = "BLYNK_MQTT"
-const val BLYNK_MQTT_CONVERTER = "BLYNK_MQTT_CONVERTER"
 
 data class DeviceInput(
     val deviceId: String,
@@ -427,7 +424,7 @@ fun NoviaApp() {
                                     Column {
                                         Text(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            device.location.ifBlank { device.protocol },
+                                            device.location.ifBlank { "Cloudflare HTTPS API" },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -982,7 +979,7 @@ fun NoviaApp() {
                                 deviceId = input.deviceId,
                                 name = input.name,
                                 location = input.location,
-                                protocol = input.protocol,
+                                protocol = BLYNK,
                                 relayCount = input.relayCount,
                                 relayNames = input.relayNames,
                                 blynkTokenEncrypted = SecureStorage.encrypt(input.blynkToken),
@@ -1345,13 +1342,7 @@ private fun DeviceMonitoringPanel(
     scheduleEnabled: Map<String, Boolean>,
     clockNow: Long
 ) {
-    val protocolName = when (device.protocol) {
-        BLYNK -> "Cloudflare HTTP API"
-        BLYNK_MQTT -> "Blynk MQTT"
-        BLYNK_MQTT_CONVERTER -> "Blynk MQTT Converter"
-        MQTT_BROKER -> "MQTT Broker"
-        else -> device.protocol
-    }
+    val protocolName = "Cloudflare HTTPS API"
     val statusColor = when (online) {
         true -> MaterialTheme.colorScheme.secondary
         false -> MaterialTheme.colorScheme.error
@@ -1402,7 +1393,7 @@ private fun DeviceMonitoringPanel(
             }
             AutomationStatusSummary(device, timerDeadlines, timerTargets, scheduleOnTimes, scheduleOffTimes, scheduleEnabled, clockNow)
             Text(
-                if (device.protocol.startsWith("BLYNK")) "Status Blynk ditentukan dari keberhasilan pembacaan datastream/relay, bukan heartbeat khusus." else "Status koneksi ditentukan dari keberhasilan pembacaan status relay pada broker.",
+                "Status koneksi ditentukan dari keberhasilan pembacaan status relay melalui Cloudflare HTTPS API.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1450,7 +1441,7 @@ private fun AutomationPanel(
     }
 
     LaunchedEffect(device.id, section) {
-        if (section == 2 && (device.protocol == BLYNK || device.protocol == BLYNK_MQTT_CONVERTER)) {
+        if (section == 2) {
             for (i in 0 until minOf(device.relayCount, 4)) {
                 communication.readAutomationPin(device, 8 + i).onSuccess { raw ->
                     val minutes = raw.trim().toIntOrNull()
@@ -1470,9 +1461,7 @@ private fun AutomationPanel(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (section == 1) "Timer Otomatis" else "Jadwal Harian", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Perangkat: ${device.name}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (device.protocol != BLYNK && device.protocol != BLYNK_MQTT_CONVERTER) {
-            Text("Fitur ini memerlukan koneksi Blynk HTTPS.", color = MaterialTheme.colorScheme.error)
-        }
+        
         (0 until minOf(device.relayCount, 4)).forEach { index ->
             val channelName = names.getOrNull(index)?.trim().orEmpty().ifBlank { "CH${index + 1}" }
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -1988,12 +1977,7 @@ fun DeviceCard(
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
-                            when (device.protocol) {
-                                BLYNK -> "CLOUDFLARE HTTP API"
-                                MQTT_BROKER, BLYNK_MQTT -> "MIGRASI HTTPS"
-                                BLYNK_MQTT_CONVERTER -> "CLOUDFLARE HTTP API"
-                                else -> "HTTPS DIPERLUKAN"
-                            },
+                            "CLOUDFLARE HTTPS API",
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2379,9 +2363,7 @@ fun DeviceConfigDialog(
         mutableStateOf(old?.location ?: "")
     }
 
-    var protocol by remember(old?.id) {
-        mutableStateOf(BLYNK)
-    }
+    val protocol = BLYNK
 
     var relayCount by remember(old?.id) {
         mutableStateOf((old?.relayCount ?: 4).toString())
@@ -2413,59 +2395,24 @@ fun DeviceConfigDialog(
     }
 
     var host by remember(old?.id) {
-        mutableStateOf(old?.mqttHost ?: "")
+        mutableStateOf(old?.mqttHost?.takeIf { it.startsWith("https://") } ?: "https://n2-iot-api.ryo-tjz.workers.dev")
     }
 
-    var port by remember(old?.id) {
-        mutableStateOf((old?.mqttPort ?: 1883).toString())
-    }
-
-    var username by remember(old?.id) {
-        mutableStateOf(old?.mqttUsername ?: "")
-    }
-
-    var password by remember(old?.id) {
-        mutableStateOf(
-            old?.let {
-                runCatching {
-                    SecureStorage.decrypt(it.mqttPasswordEncrypted)
-                }.getOrDefault("")
-            } ?: ""
-        )
-    }
-
-    var clientId by remember(old?.id) {
-        mutableStateOf(old?.mqttClientId ?: "")
-    }
-
-    var tls by remember(old?.id) {
-        mutableStateOf(old?.mqttTls ?: false)
-    }
-
-    var topics by remember(old?.id) {
-        mutableStateOf(old?.mqttTopics ?: "")
-    }
+    var topics by remember(old?.id) { mutableStateOf("") }
     var monitoringInterval by remember(old?.id) {
         mutableStateOf((old?.monitoringIntervalSec ?: 5).toString())
     }
 
+
     val count = relayCount.toIntOrNull() ?: 0
-    val validPort = port.toIntOrNull()
     val validMonitoringInterval = monitoringInterval.toIntOrNull()
 
     val isValid = name.isNotBlank() &&
         count in 1..32 &&
-        validPort != null &&
-        validPort in 1..65535 &&
         validMonitoringInterval != null && validMonitoringInterval in 1..3600 &&
         deviceId.isNotBlank() &&
-        when (protocol) {
-            BLYNK -> token.isNotBlank() && host.startsWith("https://") && pins.split(',').count { it.isNotBlank() } >= count
-            BLYNK_MQTT -> token.isNotBlank() && host.isNotBlank() && pins.split(',').count { it.isNotBlank() } >= count
-            BLYNK_MQTT_CONVERTER -> token.isNotBlank() && host.isNotBlank() && pins.split(',').map { it.trim() }.count { it.matches(Regex("(?i)^v\\d+$")) } >= count
-            MQTT_BROKER -> host.isNotBlank() && topics.split(',').count { it.contains('|') && it.substringBefore('|').isNotBlank() && it.substringAfter('|').isNotBlank() } >= count
-            else -> false
-        }
+        token.isNotBlank() && host.trim().startsWith("https://") &&
+        pins.split(',').count { it.isNotBlank() } >= count
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2545,182 +2492,34 @@ fun DeviceConfigDialog(
                     )
                 }
 
-                ConfigSection("PROTOKOL KONEKSI")
-                if (old != null && old.protocol != BLYNK && old.protocol != BLYNK_MQTT_CONVERTER) {
-                    InfoNoteCard(
-                        "Perangkat ini tersimpan dengan konfigurasi MQTT lama. Pilihan MQTT sudah dinonaktifkan. " +
-                            "Masukkan Auth Token Blynk dan pastikan Virtual Pin relay benar (misalnya V0,V1,V2,V3), " +
-                            "kemudian simpan untuk migrasi ke HTTPS API."
-                    )
-                }
-
-                ProtocolChoice(
-                    protocol = protocol,
-                    onChange = {
-                        protocol = it
-                        if (it == BLYNK_MQTT || it == BLYNK_MQTT_CONVERTER) {
-                            if (host.isBlank()) host = "sgp1.blynk.cloud"
-                            if (port == "1883") port = "8883"
-                            if (username.isBlank()) username = "device"
-                            if (it == BLYNK_MQTT && (pins.isBlank() || pins == "V0,V1,V2,V3")) {
-                                pins = (0 until (relayCount.toIntOrNull() ?: 4)).joinToString(",") { "Relay${it + 1}" }
-                            }
-                            if (it == BLYNK_MQTT_CONVERTER && pins.isBlank()) {
-                                pins = (0 until (relayCount.toIntOrNull() ?: 4)).joinToString(",") { "V$it" }
-                            }
-                            tls = true
-                        }
-                    }
+                ConfigSection("KONEKSI HTTPS CLOUDFLARE")
+                ConfigField(
+                    value = host,
+                    onChange = { host = it.trim() },
+                    label = "Cloudflare Worker URL (https://...)"
                 )
-
-                when (protocol) {
-                    BLYNK -> {
-                        ConfigSection("CLOUDFLARE HTTP API")
-
-                        ConfigField(
-                            value = host,
-                            onChange = { host = it },
-                            label = "Cloudflare Worker URL (https://...)"
-                        )
-
-                        ConfigField(
-                            value = token,
-                            onChange = { token = it },
-                            label = "Device API Key",
-                            secret = true
-                        )
-
-                        ConfigField(
-                            value = pins,
-                            onChange = { pins = it },
-                            label = "Virtual Pin (contoh V0,V1,V2,V3)"
-                        )
-
-                        InfoNoteCard(
-                            "APK dan ESP32 memakai Cloudflare Worker HTTPS API yang sama. Device ID harus sama dengan ID yang didaftarkan di D1; API key harus cocok."
-                        )
-                    }
-
-                    BLYNK_MQTT, BLYNK_MQTT_CONVERTER -> {
-                        ConfigSection(if (protocol == BLYNK_MQTT) "BLYNK MQTT DEVICE API" else "BLYNK MQTT DATA CONVERTER")
-
-                        ConfigField(
-                            value = host,
-                            onChange = { host = it },
-                            label = "Blynk MQTT Regional Server (contoh sgp1.blynk.cloud)"
-                        )
-
-                        ConfigField(
-                            value = port,
-                            onChange = { port = it },
-                            label = "Port",
-                            number = true
-                        )
-
-                        InfoNoteCard("Username resmi Blynk: device (otomatis).")
-
-                        ConfigField(
-                            value = token,
-                            onChange = { token = it },
-                            label = "Blynk Auth Token / Password",
-                            secret = true
-                        )
-
-                        ConfigField(
-                            value = clientId,
-                            onChange = { clientId = it },
-                            label = "Client ID"
-                        )
-
-                        if (protocol == BLYNK_MQTT) {
-                            ConfigField(
-                                value = pins,
-                                onChange = { pins = it },
-                                label = "Nama Datastream Blynk (contoh Relay1,Relay2)"
-                            )
-                            InfoNoteCard(
-                                "Mode standar memakai ds/NamaDatastream dan downlink/ds/NamaDatastream. Hindari dua sesi MQTT bersamaan memakai Auth Token perangkat yang sama."
-                            )
-                        } else {
-                            ConfigField(
-                                value = pins,
-                                onChange = { pins = it },
-                                label = "Virtual Pin Blynk untuk kontrol APK (V0,V1,V2,V3)"
-                            )
-                            ConfigField(
-                                value = topics,
-                                onChange = { topics = it },
-                                label = "Catatan mapping Converter (opsional)"
-                            )
-                            InfoNoteCard(
-                                "APK mengontrol dan membaca relay melalui Cloudflare HTTPS API pada Virtual Pin V0–V3. ESP32 memakai MQTT Data Converter. Pemetaan Datastream ke topic MQTT dilakukan oleh script Converter di Blynk Console; kolom catatan mapping di atas tidak dipakai untuk koneksi APK dan boleh dikosongkan."
-                            )
-                        }
-                        TlsOption(tls) { tls = it }
-                    }
-
-                    MQTT_BROKER -> {
-                        ConfigSection("MQTT BROKER MANDIRI")
-
-                        ConfigField(
-                            value = host,
-                            onChange = { host = it },
-                            label = "Broker Host / IP"
-                        )
-
-                        ConfigField(
-                            value = port,
-                            onChange = { port = it },
-                            label = "Broker Port",
-                            number = true
-                        )
-
-                        ConfigField(
-                            value = username,
-                            onChange = { username = it },
-                            label = "Username"
-                        )
-
-                        ConfigField(
-                            value = password,
-                            onChange = { password = it },
-                            label = "Password",
-                            secret = true
-                        )
-
-                        ConfigField(
-                            value = clientId,
-                            onChange = { clientId = it },
-                            label = "Client ID"
-                        )
-
-                        TlsOption(tls) { tls = it }
-
-                        ConfigField(
-                            value = topics,
-                            onChange = { topics = it },
-                            label = "Topic per relay: cmd/relay1|state/relay1, cmd/relay2|state/relay2"
-                        )
-                    }
-                }
+                ConfigField(
+                    value = token,
+                    onChange = { token = it },
+                    label = "Device API Key",
+                    secret = true
+                )
+                ConfigField(
+                    value = pins,
+                    onChange = { pins = it },
+                    label = "Virtual Pin relay (contoh V0,V1,V2,V3)"
+                )
+                InfoNoteCard("Aplikasi ini hanya memakai HTTPS ke Cloudflare Worker. Jalur Blynk MQTT dan MQTT Broker sudah tidak digunakan.")
 
                 if (!isValid) {
                     val reason = when {
                         name.isBlank() -> "Nama perangkat wajib diisi."
                         count !in 1..32 -> "Jumlah relay harus 1–32."
-                        validPort == null || validPort !in 1..65535 -> "Port harus 1–65535."
                         validMonitoringInterval == null || validMonitoringInterval !in 1..3600 -> "Interval monitoring harus 1–3600 detik."
                         deviceId.isBlank() -> "Device ID tidak boleh kosong."
-                        protocol == BLYNK_MQTT_CONVERTER && token.isBlank() -> "Blynk Auth Token wajib diisi."
-                        protocol == BLYNK_MQTT_CONVERTER && host.isBlank() -> "Host Blynk wajib diisi (sgp1.blynk.cloud)."
-                        protocol == BLYNK_MQTT_CONVERTER && pins.split(',').map { it.trim() }.count { it.matches(Regex("(?i)^v\\d+$")) } < count -> "Isi minimal $count Virtual Pin valid: V0,V1,V2,V3."
-                        protocol == BLYNK && token.isBlank() -> "Device API Key wajib diisi."
-                        protocol == BLYNK && !host.startsWith("https://") -> "Cloudflare Worker URL HTTPS wajib diisi."
-                        protocol == BLYNK && pins.split(',').count { it.isNotBlank() } < count -> "Virtual Pin belum lengkap."
-                        protocol == BLYNK_MQTT && (token.isBlank() || host.isBlank()) -> "Host dan Auth Token Blynk wajib diisi."
-                        protocol == BLYNK_MQTT && pins.split(',').count { it.isNotBlank() } < count -> "Nama Datastream belum lengkap."
-                        protocol == MQTT_BROKER && host.isBlank() -> "Host MQTT wajib diisi."
-                        protocol == MQTT_BROKER -> "Mapping topic MQTT belum lengkap."
+                        token.isBlank() -> "Device API Key wajib diisi."
+                        !host.trim().startsWith("https://") -> "Cloudflare Worker URL wajib menggunakan HTTPS."
+                        pins.split(',').count { it.isNotBlank() } < count -> "Virtual Pin belum lengkap."
                         else -> "Periksa kembali kolom wajib."
                     }
                     Surface(
@@ -2776,7 +2575,7 @@ fun DeviceConfigDialog(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            "Token dan password dienkripsi AES-256 GCM sebelum disimpan. Untuk Blynk Data Converter, APK menggunakan HTTPS API dan Virtual Pin; pemetaan topic MQTT dikelola oleh script Converter di Blynk Console.",
+                            "Device API Key dienkripsi AES-256 GCM sebelum disimpan. Seluruh komunikasi aplikasi ke perangkat dilakukan melalui Cloudflare Worker HTTPS API.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -2801,12 +2600,12 @@ fun DeviceConfigDialog(
                             blynkToken = token,
                             blynkVirtualPins = pins.trim(),
                             mqttHost = host.trim(),
-                            mqttPort = validPort ?: 1883,
-                            mqttUsername = username.trim(),
-                            mqttPassword = password,
-                            mqttClientId = clientId.trim(),
-                            mqttTls = tls,
-                            mqttTopics = topics.trim(),
+                            mqttPort = 443,
+                            mqttUsername = "",
+                            mqttPassword = "",
+                            mqttClientId = "",
+                            mqttTls = true,
+                            mqttTopics = "",
                             monitoringIntervalSec = validMonitoringInterval ?: 5
                         )
                     )
