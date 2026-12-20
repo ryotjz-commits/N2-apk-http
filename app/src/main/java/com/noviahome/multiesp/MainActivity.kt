@@ -234,7 +234,8 @@ fun NoviaApp() {
         while (isActive) {
             val now = SystemClock.elapsedRealtime()
             devices.forEach { device ->
-                val intervalMs = device.monitoringIntervalSec.coerceIn(1, 3600) * 1000L
+                // HTTPS state refresh is kept at 1s so relay feedback is not delayed by the legacy 5s default.
+                val intervalMs = 1_000L
                 if (now - (lastPoll[device.id] ?: 0L) >= intervalMs) {
                     lastPoll[device.id] = now
                     var successfulReads = 0
@@ -675,7 +676,11 @@ fun NoviaApp() {
                                         relayBusy[stateKey] = true
                                         communication.setRelay(device, relayIndex, newValue)
                                             .onSuccess {
+                                                // Optimistic dashboard update as soon as Worker accepts the command.
+                                                relayStates[stateKey] = newValue
                                                 val relayName = device.relayNames.split(',').getOrNull(relayIndex)?.trim().orEmpty().ifBlank { "Relay ${relayIndex + 1}" }
+                                                powerEngine.updateRelay(device.id, relayIndex, relayName, newValue)
+                                                powerRefresh++
                                                 eventDao.insert(RelayEventEntity(deviceId = device.id, deviceName = device.name, relayIndex = relayIndex, relayName = relayName, eventType = "COMMAND", detail = if (newValue) "ON diminta" else "OFF diminta"))
                                                 Toast.makeText(context, "${device.name}: perintah terkirim", Toast.LENGTH_SHORT).show()
                                             }
@@ -706,7 +711,11 @@ fun NoviaApp() {
                                             relayBusy[stateKey] = true
                                             communication.setRelay(device, relayIndex, newValue)
                                                 .onSuccess {
+                                                    // Optimistic dashboard update as soon as Worker accepts the command.
+                                                    relayStates[stateKey] = newValue
                                                     val relayName = device.relayNames.split(',').getOrNull(relayIndex)?.trim().orEmpty().ifBlank { "Relay ${relayIndex + 1}" }
+                                                    powerEngine.updateRelay(device.id, relayIndex, relayName, newValue)
+                                                    powerRefresh++
                                                     eventDao.insert(
                                                         RelayEventEntity(
                                                             deviceId = device.id,
