@@ -32,7 +32,9 @@ class DeviceCommunicationManager {
         lockFor(device.id).withLock {
             runCatching {
                 val adapter = adapterFor(device)
-                adapter.writeAutomationPin(pinNumber, value).getOrThrow()
+                val cloud = adapter as? CloudflareHttpAdapter
+                    ?: error("Otomatisasi hanya tersedia untuk koneksi Cloudflare HTTP API")
+                cloud.writeAutomationPin(pinNumber, value).getOrThrow()
             }
         }
 
@@ -40,7 +42,9 @@ class DeviceCommunicationManager {
         lockFor(device.id).withLock {
             runCatching {
                 val adapter = adapterFor(device)
-                adapter.readAutomationPin(pinNumber).getOrThrow()
+                val cloud = adapter as? CloudflareHttpAdapter
+                    ?: error("Otomatisasi hanya tersedia untuk koneksi Cloudflare HTTP API")
+                cloud.readAutomationPin(pinNumber).getOrThrow()
             }
         }
 
