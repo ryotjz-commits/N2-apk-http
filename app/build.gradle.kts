@@ -14,8 +14,8 @@ android {
         applicationId = "com.noviahome.multiesp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "2.3.0"
+        versionCode = 15
+        versionName = "2.2.1"
     }
 
     compileOptions {
@@ -49,6 +49,9 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+
+    // MQTT 3.1.1 client; used by standalone brokers and Blynk Device MQTT API.
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
