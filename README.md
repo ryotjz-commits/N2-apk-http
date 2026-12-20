@@ -97,3 +97,10 @@ Open the project in Android Studio with JDK 17 and Android SDK 35, then run `gra
 - Tab Timer menampilkan status aktif/nonaktif, target akhir ON/OFF, dan countdown setelah perintah timer berhasil diterima. Countdown timer berjalan selama layar fitur terbuka; status timer lokal tidak dipulihkan setelah aplikasi ditutup atau perangkat berganti.
 - Tab Jadwal menampilkan status aktif/nonaktif dan countdown menuju aksi ON/OFF berikutnya berdasarkan jam lokal perangkat Android.
 - Countdown jadwal merupakan estimasi sisi aplikasi dari waktu yang tersimpan; eksekusi jadwal tetap dilakukan oleh firmware ESP32.
+
+
+## Transport aplikasi (HTTPS only)
+
+Versi ini hanya menyediakan komunikasi aplikasi Android ke Cloudflare Worker melalui HTTPS. Adapter Blynk MQTT, MQTT Broker mandiri, dan Blynk HTTP langsung sudah dihapus beserta dependensi MQTT. Konfigurasi perangkat menyimpan Cloudflare Worker URL pada kolom lama `mqttHost` di Room agar database instalasi sebelumnya tetap kompatibel; kolom tersebut sekarang dipakai sebagai URL HTTPS Worker. API key tetap disimpan terenkripsi.
+
+Endpoint yang dipakai adapter: `GET /api/devices/{deviceId}/state`, `POST /api/devices/{deviceId}/commands`, dan `POST /api/devices/{deviceId}/automation/timer`. Pastikan Worker yang dideploy menyediakan kontrak endpoint dan header `X-Device-Key` tersebut.
