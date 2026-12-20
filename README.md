@@ -19,7 +19,7 @@ Jika alamat lokal tidak dapat dijangkau, adapter mencoba Cloudflare sebagai fall
 
 ## Build
 
-Buka folder project ini di Android Studio dengan JDK 17 dan Android Gradle Plugin sesuai `build.gradle.kts`. `versionCode=16`, `versionName=2.3.0`.
+Buka folder yang berisi `settings.gradle.kts` dan folder `app/` di Android Studio dengan JDK 17. Untuk GitHub Actions, letakkan `.github/workflows/android.yml` di root repository; workflow mendeteksi project di root atau di folder `android-source/`, lalu menjalankan `gradle -p <folder-project> :app:assembleDebug`. Workflow also verifies the project list and module tasks before building. It deliberately does not call root-level `clean`, because this root project does not apply the Gradle Base plugin and therefore may not expose a root `clean` task.. `versionCode=16`, `versionName=2.3.0`.
 
 ## Catatan kompatibilitas
 
