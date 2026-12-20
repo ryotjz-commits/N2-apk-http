@@ -50,8 +50,5 @@ dependencies {
 
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
-    // MQTT 3.1.1 client; used by standalone brokers and Blynk Device MQTT API.
-    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
-
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
