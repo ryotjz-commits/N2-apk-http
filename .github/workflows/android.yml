@@ -1,11 +1,9 @@
-
 name: N2 Smart Multi-ESP APK Build
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
   contents: read
@@ -23,30 +21,41 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: '8.9'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools'
 
-      - name: Install Android SDK
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Locate Android project
+        shell: bash
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          if [[ -f settings.gradle.kts && -d app ]]; then
+            PROJECT_DIR="."
+          elif [[ -f android-source/settings.gradle.kts && -d android-source/app ]]; then
+            PROJECT_DIR="android-source"
+          else
+            echo "Android project not found. Expected settings.gradle.kts and app/ at repository root, or under android-source/."
+            find . -maxdepth 3 -name settings.gradle.kts -o -name build.gradle.kts
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Using Android project directory: $PROJECT_DIR"
 
       - name: Build Debug APK
-        run: gradle assembleDebug
+        run: gradle -p "$PROJECT_DIR" --no-daemon clean assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: N2-SMART-MULTI-ESP-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-          
