@@ -1,9 +1,11 @@
+
 name: N2 Smart Multi-ESP APK Build
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -21,69 +23,30 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: "8.9"
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Locate and validate Android application module
-        shell: bash
+      - name: Install Android SDK
         run: |
-          set -euo pipefail
-
-          PROJECT_DIR=""
-          for candidate in . android-source; do
-            if [[ -f "$candidate/settings.gradle.kts" && -f "$candidate/app/build.gradle.kts" ]]; then
-              PROJECT_DIR="$candidate"
-              break
-            fi
-            if [[ -f "$candidate/settings.gradle" && -f "$candidate/app/build.gradle" ]]; then
-              PROJECT_DIR="$candidate"
-              break
-            fi
-          done
-
-          if [[ -z "$PROJECT_DIR" ]]; then
-            echo "ERROR: Android Gradle project not found. Expected settings.gradle(.kts) and app/build.gradle(.kts) in repository root or android-source/."
-            echo "Repository files:"
-            find . -maxdepth 4 \( -name 'settings.gradle' -o -name 'settings.gradle.kts' -o -path '*/app/build.gradle' -o -path '*/app/build.gradle.kts' \) -print
-            exit 1
-          fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Android project found at: $PROJECT_DIR"
-          echo "Gradle settings:"
-          sed -n '1,160p' "$PROJECT_DIR/settings.gradle"* 2>/dev/null || true
-          echo "App module build file:"
-          ls -l "$PROJECT_DIR/app"/build.gradle*
-
-      - name: Verify Gradle project and app tasks
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle -p "$PROJECT_DIR" --no-daemon projects
-          gradle -p "$PROJECT_DIR" --no-daemon :app:tasks --all
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build Debug APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Invoke the Android module task directly. The root project does not
-          # necessarily apply the Base plugin, so root-level `clean` may not exist.
-          gradle -p "$PROJECT_DIR" --no-daemon :app:assembleDebug
+        run: gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: N2-SMART-MULTI-ESP-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+          
