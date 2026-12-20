@@ -9,13 +9,13 @@ import java.net.URLEncoder
 
 /** HTTPS client for the Novia Home Cloudflare Worker. */
 class CloudflareHttpAdapter(private val config: DeviceConnectionConfig) : ProtocolAdapter {
-    private val base = config.blynkServer.trimEnd('/')
+    private val base = config.cloudflareBaseUrl.trimEnd('/')
     private fun call(method: String, path: String, payload: JSONObject? = null): String {
         require(base.startsWith("https://")) { "URL Cloudflare Worker harus HTTPS" }
-        require(config.blynkToken.isNotBlank()) { "API key perangkat belum diisi" }
+        require(config.cloudflareAppToken.isNotBlank()) { "API key perangkat belum diisi" }
         val c = (URL(base + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method; connectTimeout = 8_000; readTimeout = 8_000
-            setRequestProperty("X-Device-Key", config.blynkToken)
+            setRequestProperty("X-Device-Key", config.cloudflareAppToken)
             setRequestProperty("Accept", "application/json")
             if (payload != null) { doOutput = true; setRequestProperty("Content-Type", "application/json") }
         }
