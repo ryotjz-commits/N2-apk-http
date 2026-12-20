@@ -15,22 +15,17 @@ data class EspDeviceEntity(
     val name: String,
     val location: String,
 
-    // Kolom protokol tetap dipertahankan untuk migrasi data lama.
+    // BLYNK atau MQTT
     val protocol: String,
 
     val relayCount: Int,
     val relayNames: String = "",
 
-    // N2 direct HTTP + Cloudflare configuration
-    val localBaseUrl: String = "",
-    val cloudflareBaseUrl: String = "",
-    val cloudflareAppTokenEncrypted: String = "",
-
-    // Legacy compatibility columns retained for Room schema migration; not used by N2 adapter.
+    // Blynk configuration
     val blynkTokenEncrypted: String = "",
     val blynkVirtualPins: String = "",
 
-    // Legacy broker columns retained for schema compatibility only.
+    // MQTT configuration
     val mqttHost: String = "",
     val mqttPort: Int = 1883,
     val mqttUsername: String = "",
@@ -93,7 +88,7 @@ interface DeviceDao {
 
 @Database(
     entities = [EspDeviceEntity::class, RelayEventEntity::class],
-    version = 4,
+    version = 3,
     exportSchema = false
 )
 abstract class DeviceDatabase : RoomDatabase() {
@@ -116,15 +111,6 @@ abstract class DeviceDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE esp_devices ADD COLUMN localBaseUrl TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE esp_devices ADD COLUMN cloudflareBaseUrl TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE esp_devices ADD COLUMN cloudflareAppTokenEncrypted TEXT NOT NULL DEFAULT ''")
-                db.execSQL("UPDATE esp_devices SET protocol='N2_HTTP', blynkTokenEncrypted='', blynkVirtualPins='', mqttHost='', mqttUsername='', mqttPasswordEncrypted='', mqttClientId='', mqttTls=0, mqttTopics='' WHERE protocol IN ('BLYNK','BLYNK_MQTT','BLYNK_MQTT_CONVERTER','MQTT_BROKER')")
-            }
-        }
-
         @Volatile
         private var INSTANCE: DeviceDatabase? = null
 
@@ -134,7 +120,7 @@ abstract class DeviceDatabase : RoomDatabase() {
                     context.applicationContext,
                     DeviceDatabase::class.java,
                     "novia_multi_esp.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
                 INSTANCE = instance
                 instance
