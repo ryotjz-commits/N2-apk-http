@@ -201,7 +201,7 @@ fun NoviaApp() {
     var selectedDeviceId by remember { mutableStateOf<Long?>(null) }
     var selectedSection by remember { mutableIntStateOf(0) }
 
-    val communication = remember { DeviceCommunicationManager() }
+    val communication = remember(localIp) { DeviceCommunicationManager(localIp) }
     val relayStates = remember { mutableStateMapOf<String, Boolean>() }
     val relayBusy = remember { mutableStateMapOf<String, Boolean>() }
     val powerEngine = remember { PowerMonitorEngine(context) }
@@ -234,8 +234,8 @@ fun NoviaApp() {
         while (isActive) {
             val now = SystemClock.elapsedRealtime()
             devices.forEach { device ->
-                // HTTPS state refresh is kept at 1s so relay feedback is not delayed by the legacy 5s default.
-                val intervalMs = 1_000L
+                // Avoid request storms; respect the per-device monitoring interval (minimum 3s).
+                val intervalMs = device.monitoringIntervalSec.coerceIn(3, 60) * 1_000L
                 if (now - (lastPoll[device.id] ?: 0L) >= intervalMs) {
                     lastPoll[device.id] = now
                     var successfulReads = 0
